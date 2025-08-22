@@ -521,6 +521,7 @@ public abstract class AbstractTlsServer
     public Hashtable getServerExtensions()
         throws IOException
     {
+
         final boolean isTLSv13 = TlsUtils.isTLSv13(context);
 
         if (isTLSv13)
@@ -599,28 +600,24 @@ public abstract class AbstractTlsServer
 
         // RFC 7250 4.2 for server_certificate_type
         short[] serverCertTypes = TlsExtensionsUtils.getServerCertificateTypeExtensionClient(clientExtensions);
-        if (serverCertTypes != null)
-        {
+        if (serverCertTypes != null) {
             TlsCredentials credentials = getCredentials();
-            if (credentials != null)
-            {
-                // TODO An X509 certificate should still be usable as RawPublicKey
-                short serverCertificateType = credentials.getCertificate().getCertificateType();
+            if (credentials != null) {
+                short selectedServerCertType = TlsUtils.getCommonCertificateType(serverCertTypes,
+                        getSupportedServerCertificateTypes(), true);
 
-                if (CertificateType.OpenPGP == serverCertificateType && isTLSv13)
-                {
-                    throw new TlsFatalAlert(AlertDescription.internal_error,
-                        "The OpenPGP certificate type MUST NOT be used with TLS 1.3");
-                }
-
-                if (!TlsUtils.contains(serverCertTypes, 0, serverCertTypes.length, serverCertificateType))
-                {
+                if (selectedServerCertType == -1) {
                     // outcome 2: we support the extension but have no common types
                     throw new TlsFatalAlert(AlertDescription.unsupported_certificate);
                 }
 
+                if (CertificateType.OpenPGP == selectedServerCertType && isTLSv13) {
+                    throw new TlsFatalAlert(AlertDescription.internal_error,
+                            "The OpenPGP certificate type MUST NOT be used with TLS 1.3");
+                }
+
                 // outcome 3: we support the extension and have a common type
-                TlsExtensionsUtils.addServerCertificateTypeExtensionServer(serverExtensions, serverCertificateType);
+                TlsExtensionsUtils.addServerCertificateTypeExtensionServer(serverExtensions, selectedServerCertType);
             }
         }
 
@@ -716,6 +713,25 @@ public abstract class AbstractTlsServer
             }
         }        
     }
+    
+    protected short[] getSupportedServerCertificateTypes() {
+      try {
+          TlsCredentials credentials = getCredentials();
+          if (credentials == null)
+              return null;
+
+        short certificateType = credentials.getCertificate().getCertificateType();
+        if (certificateType == CertificateType.X509) {
+            return new short[] { certificateType, CertificateType.RawPublicKey };
+        } else {
+            return new short[] { certificateType };
+        }
+        // TODO or we keep the previous behavoir          
+        //return new short[] { credentials.getCertificate().getCertificateType() };
+      } catch (IOException e) {
+          throw new IllegalStateException(e);
+      }
+  }
 
     public Vector getServerSupplementalData()
         throws IOException

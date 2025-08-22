@@ -4346,6 +4346,28 @@ public class TlsUtils
 
         return candidates;
     }
+    
+    public static short getCommonCertificateType(short[] peerCertificateTypes, short[] localCertificateTypes,
+            boolean useLocalOrder) {
+        short[] ordered;
+        short[] unordered;
+        if (useLocalOrder) {
+            ordered = localCertificateTypes;
+            unordered = peerCertificateTypes;
+        } else {
+            ordered = peerCertificateTypes;
+            unordered = localCertificateTypes;
+        }
+
+        for (int i = 0; i < ordered.length; ++i) {
+            short candidate = ordered[i];
+            if (Arrays.contains(unordered, candidate)) {
+                return candidate;
+            }
+        }
+        return -1;
+    }
+
 
     public static int[] getSupportedCipherSuites(TlsCrypto crypto, int[] suites)
     {
